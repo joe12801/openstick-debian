@@ -1,12 +1,15 @@
 # openstick-debian
 
-适用于 **UFI003（MSM8916 随身 WiFi / OpenStick，dtb: `msm8916-thwc-ufi001c`）** 的 **Debian 13 (trixie) 完整可刷写镜像**。
+适用于两款 MSM8916 随身 WiFi 的 **Debian 13 (trixie) 完整可刷写镜像**（按机型分两个 Release，**不能混刷**）：
 
-基于社区 OpenStick-Builder 镜像重新打包，已把 WiFi / Modem 固件、ext4 修复、内核模块索引修复、首次启动自动扩容、hostapd 热点全部内置，刷完即用，无需再手动拷固件或修文件系统。v6.12.1 已在 UFI003 实机冷启动验证：USB 网卡（192.168.5.1）与热点（Openstick / openstick，192.168.4.1）均自动出现，无失败服务。
+- **UFI003 / UFI001C**（dtb `msm8916-thwc-ufi001c`）→ [`v6.12.1-openstick`](https://github.com/joe12801/openstick-debian/releases/tag/v6.12.1-openstick)
+- **JZ01-45-V33**（dtb `msm8916-jz01-45-v33.dtb`）→ [`v6.12.1-jz01-openstick`](https://github.com/joe12801/openstick-debian/releases/tag/v6.12.1-jz01-openstick)
+
+基于社区 OpenStick-Builder 镜像重新打包，已把 WiFi / Modem 固件、ext4 修复、内核模块索引修复、首次启动自动扩容、hostapd 热点全部内置，刷完即用，无需再手动拷固件或修文件系统。6.12.1 已在 UFI003 与 JZ01-45-V33 实机冷启动验证：USB 网卡（192.168.5.1）与热点（Openstick / openstick，192.168.4.1）均自动出现，无失败服务。
 
 > 注意：GitHub 仓库名不允许括号，故仓库名为 `openstick-debian`（即 openstick(随身WIFI)-debian）。
 
-## 当前版本：v6.12.1（最新）
+## UFI003 版：v6.12.1（`v6.12.1-openstick`）
 
 | 项目 | 内容 |
 |---|---|
@@ -20,7 +23,7 @@
 | 固件 | 已内置 `/usr/lib/firmware`（`wcnss.*` WiFi、`modem.*`/`mba.mbn` Modem、`wlan/prima/WCNSS_qcom_wlan_nv.bin` 校准数据、`qcom/venus-1.8` 等，共 76 个文件，约 47MB） |
 | 根分区 | 镜像 1.5GiB（可用约 1.1G），**首次启动自动 `resize2fs` 扩满 eMMC**（约 3.3G，可用 2.7G） |
 
-## 相对上游镜像的改动
+### UFI003 版相对上游镜像的改动
 
 1. **修复 ext4 损坏**：上游镜像 group 0 的 inode bitmap 与校验和不一致（12482 个 inode 被标成空闲），直接刷会导致根分区只能只读挂载（`ext4_validate_inode_bitmap` 报错）。本镜像已用 `e2fsck -fy` 修复，e2fsck 检查全绿，开机即 `rw`。
 2. **内置 WiFi / Modem 固件**：上游镜像 `/usr/lib/firmware` 是空的（只有空的 `msm-firmware-loader` 目录），刷完 `wlan0`/`wwan0` 都不出现。现已把原机 Debian 11 备份里的高通固件（47MB，76 个文件）写入 `/usr/lib/firmware`，开机即可识别 WiFi 与 Modem。
@@ -33,9 +36,9 @@
 6. **boot 分区重建为 1K 块 ext2**：上游 `boot.img` 为 4K 块 ext2，已按 `v13.8-openstick`（6.6）相同的参数重建为 **1K 块 ext2**（文件内容逐一校验一致），实测可稳定引导 6.12.1 内核。
 7. **保留上游 builder 其余配置**：`usb` / `lte` 的 NetworkManager 连接、`dns=dnsmasq`、usb0 的 udev 规则、ModemManager / rmtfs / qrtr-tools / wireguard-tools 等。
 
-## 下载
+### UFI003 下载
 
-镜像较大，放在 **Releases** 里。当前最新为 [`v6.12.1-openstick`](https://github.com/joe12801/openstick-debian/releases/tag/v6.12.1-openstick)（旧版 `v13.8-openstick` 使用 6.6.0 内核，仍保留可下）。
+镜像较大，放在 **Releases** 里。当前为 [`v6.12.1-openstick`](https://github.com/joe12801/openstick-debian/releases/tag/v6.12.1-openstick)（旧版 `v13.8-openstick` 使用 6.6.0 内核，仍保留可下）。JZ01 请跳到下方 [JZ01-45-V33 专用版](#jz01-45-v33-专用版v6121-jz01-openstick)。
 
 ### 方式一：下载完整 ZIP 包（推荐，一个包搞定）
 
@@ -59,7 +62,7 @@
 > - `.bin` = Android sparse 稀疏格式（只存非零块，体积小）；
 > - 两者 `edl w` 都直接支持（edl 内置 `QCSparse` 解析），刷写效果完全一致。刷机只认分区名，文件叫 `.img` 还是 `.bin` 无所谓。
 
-## 刷机步骤（EDL / 9008）
+## UFI003 刷机步骤（EDL / 9008）
 
 > 刷机有风险，请先按「备份」步骤保存原分区，尤其是 `modemst1/modemst2/fsg/fsc`（含基带校准/IMEI）。
 
@@ -116,7 +119,7 @@ python edl.py reset --loader=$LDR
 4. 手机/电脑搜 `Openstick`（密码 `openstick`）连热点，即可 `ssh user@192.168.4.1`。
 5. 修改密码：`passwd`。
 
-## WiFi 热点
+## WiFi 热点（两款通用）
 
 **已默认开启**（hostapd + systemd-networkd + dnsmasq），SSID `Openstick` / 密码 `openstick` / 网关 `192.168.4.1`，DHCP 池 `192.168.4.10~200`。
 
@@ -128,22 +131,49 @@ sudo bash /usr/local/sbin/openstick-hotspot.sh MySSID MyPass
 
 > 为什么用 hostapd 而不是 NetworkManager 热点：wpa_supplicant 2.10 在 wcn36xx 的 AP 模式下会报 `nl80211: key setting validation failed`（无密码 AP 正常，WPA2/WPA3 均失败，Ubuntu #1972790 / 树莓派内核 #7247 同款问题）；hostapd 2.10-24+deb13u2 正常。上游自带的 `hotspot.nmconnection` 仍保留在 `/etc/NetworkManager/system-connections/`，但 `wlan0` 已设为 NM unmanaged，不会冲突。
 
+## JZ01-45-V33 专用版（`v6.12.1-jz01-openstick`）
+
+JZ01-45-V33 / JZ01-45-V32（DTB `msm8916-jz01-45-v33.dtb`）原厂是 Android 分区布局，**不能**沿用 UFI003 的刷法，必须刷入 JZ01 专用 GPT 分区表（lk2nd 写 GPT 时会全盘擦除 eMMC 并把 rootfs 扩到盘尾）。对应 Release：[`v6.12.1-jz01-openstick`](https://github.com/joe12801/openstick-debian/releases/tag/v6.12.1-jz01-openstick)
+
+| 项目 | 内容 |
+|---|---|
+| 完整包 | **`openstick-debian-13.8-6.12.1-jz01.zip`**（约 163MB）：`rootfs.img`、`boot.img`、`gpt_both0.bin`、`aboot.mbn`（lk2nd 测试签名）、`hyp.mbn`（qhypstub 测试签名）、`rpm.mbn` / `sbl1.mbn` / `tz.mbn`、`fastboot.exe`（Windows）、`flash.py` / `flash-edl.bat` / `flash-edl.sh`、`README.txt`、`sha256sums.txt` |
+| 单独下载 | `rootfs.bin`、`boot.bin`（sparse）、`gpt_both0.bin`、`aboot.mbn`、`hyp.mbn`、`rpm.mbn`、`sbl1.mbn`、`tz.mbn`、`sha256sums.txt` |
+| 镜像内容 | 与 UFI003 版相同的修复：ext4 修复、内置 76 个 WiFi/Modem 固件、自动扩容、hostapd 热点（Openstick / openstick）、模块索引修复、1K 块 boot ext2；extlinux fdt 指向 `msm8916-jz01-45-v33.dtb` |
+| 分区布局 | JZ01 专用 GPT：`fsc / fsg / modem / modemst1 / modemst2 / persist / sec / hyp / rpm / sbl1 / tz / aboot / boot / rootfs`（rootfs 为最后一个分区） |
+| 自动备份 | `flash.py` 刷 GPT 前先通过 9008 备份原机 `sec/fsc/fsg/modemst1/modemst2/persist/modem` 到 `backup/`，刷完 GPT 后自动恢复；已存在的备份不会被覆盖；加 `--full-backup` 可额外整盘备份 `orig_fw.bin`（3.87GB），之后可 `edl wf backup/orig_fw.bin` 恢复原厂 |
+
+刷机步骤（9008 → fastboot 两段，全部由 `flash.py` 自动完成）：
+
+1. 按住按键插入 USB 进入 9008 模式（Windows 首次用 Zadig 把 05C6:9008 换成 WinUSB）。
+2. 解压 `openstick-debian-13.8-6.12.1-jz01.zip` 后运行：
+   - Windows：双击 `flash-edl.bat`（包内自带 `fastboot.exe`）
+   - Linux / macOS / WSL：先装 `fastboot`（`sudo apt install fastboot` / `brew install android-platform-tools`），再 `chmod +x flash-edl.sh && ./flash-edl.sh .`
+3. 脚本流程：`printgpt` 保存原分区表 → 备份原机关键分区 → EDL 写 `aboot`(lk2nd) 并清空 `boot` → reset 进入 fastboot → `fastboot flash partition gpt_both0.bin` → 刷 `aboot / hyp / rpm / sbl1 / tz / boot / rootfs` → 恢复原机 `sec/fsc/fsg/modemst1/modemst2/persist/modem` → `fastboot reboot`。
+4. 首次启动约 1 分钟：USB 网卡 `192.168.5.1`（`ssh user@192.168.5.1`，密码 `1`）、热点 `Openstick` / `openstick`（网关 `192.168.4.1`）、根分区自动扩到约 3.4G。
+
+实机验证（JZ01-45-V33，2026-12-21）：Debian 13 trixie，内核 `6.12.1-msm8916`，rootfs 3.4G（2.8G 可用），`usb0` 192.168.5.1 RNDIS + SSH 正常，`wlan0` 192.168.4.1 hostapd AP 正常（SSID Openstick），`hostapd` / `dnsmasq-hotspot` / `openstick-depmod` / `grow-rootfs` 全部 active，`systemctl --failed` 为 0。
+
+详细说明与手动刷写步骤见包内 `README.txt`。
+
 ## 版本历史
 
-| Release | 内核 | Debian | 说明 |
-|---|---|---|---|
-| `v6.12.1-openstick`（最新，r2 修复） | 6.12.1-msm8916 | 13.8 | OpenStick-Builder 上游更新内核到 postmarketOS v26.12 后重编；rootfs 重建并自带 NM 连接（hotspot/usb/lte）与 `gt` USB gadget；同样做了 ext4 修复 + 固件注入 + 自动扩容 + hostapd 热点默认开启；**r2 追加修复上游空 `modules.alias` / 无依赖 `modules.dep` 导致 USB 网卡与 WiFi 不出来的问题（重新 depmod 并内嵌索引），boot.img 重建为 1K 块 ext2；已在 UFI003 实机冷启动验证 USB 网卡 + 热点正常** |
-| `v13.8-openstick` | 6.6.0-msm8916 | 13.8 | 上一版（厂商 13.8 包 + 同样修复），保留可用 |
+| Release | 机型 | 内核 | Debian | 说明 |
+|---|---|---|---|---|
+| `v6.12.1-jz01-openstick`（最新） | JZ01-45-V33 | 6.12.1-msm8916 | 13.8 | JZ01 专用版：同一套 6.12.1 修复（ext4/固件/扩容/热点/模块索引/1K boot）+ JZ01 dtb `msm8916-jz01-45-v33.dtb` + JZ01 专用 GPT + 测试签名 lk2nd/qhypstub；一键脚本自动备份并恢复原机 OEM 分区；**已在 JZ01-45-V33 实机验证 USB 网卡 + 热点 + 扩容** |
+| `v6.12.1-openstick`（r2 修复） | UFI003 | 6.12.1-msm8916 | 13.8 | OpenStick-Builder 上游更新内核到 postmarketOS v26.12 后重编；rootfs 重建并自带 NM 连接（hotspot/usb/lte）与 `gt` USB gadget；同样做了 ext4 修复 + 固件注入 + 自动扩容 + hostapd 热点默认开启；**r2 追加修复上游空 `modules.alias` / 无依赖 `modules.dep` 导致 USB 网卡与 WiFi 不出来的问题（重新 depmod 并内嵌索引），boot.img 重建为 1K 块 ext2；已在 UFI003 实机冷启动验证 USB 网卡 + 热点正常** |
+| `v13.8-openstick` | UFI003 | 6.6.0-msm8916 | 13.8 | 上一版（厂商 13.8 包 + 同样修复），保留可用 |
 
 ## 其他说明
 
 - **时间**：设备无 RTC，断电后时间会回到 1970；联网后 `systemd-timesyncd` 会自动校准。离线使用建议 `apt install fake-hwclock`。
 - **4G**：ModemManager 默认启用（`lte.nmconnection` 已预置 `apn=internet`），但未配置拨号与 NAT；不用 4G 可 `sudo systemctl disable --now ModemManager` 省内存。
-- **固件来源**：`/usr/lib/firmware` 下的高通固件来自该设备原厂 Debian 11 分区的备份（二进制 blob，与内核版本无关，无需编译）；版权归高通/原厂所有，本仓库仅用于设备恢复与研究，请勿商用。
-- **刷机风险自负**：务必保留自己的 `modemst1/modemst2/fsg` 等备份；不要刷 `gpt_both0.bin`。
+- **固件来源**：`/usr/lib/firmware` 下的高通固件来自原机备份（二进制 blob，与内核版本无关，无需编译）；版权归高通/原厂所有，本仓库仅用于设备恢复与研究，请勿商用。
+- **刷机风险自负**：务必保留自己的 `modemst1/modemst2/fsg` 等备份。**UFI003 不要刷 `gpt_both0.bin`**；JZ01 必须用本包内 JZ01 专用 `gpt_both0.bin`（选了 `--full-backup` 时整盘备份可用于原厂恢复）。
 
 ## 文件校验
 
 - ZIP 包内附 `sha256sums.txt`，解压后可执行 `sha256sum -c sha256sums.txt` 校验各文件；
 - 单独下载的 sparse 文件见 Release 中的 `sha256sums.txt`；
 - `openstick-debian-13.8-6.12.1-ufi003.zip` 的 SHA-256：`28164dbb0409cb2c81569b89ac9c4d8cf968658c24b0957e6a19f0a09d842c1a`
+- `openstick-debian-13.8-6.12.1-jz01.zip` 的 SHA-256：`74ee7b650071f063c738c0e4139608aa00824a41a6290e45c1fcd9f3d823bb1b`
