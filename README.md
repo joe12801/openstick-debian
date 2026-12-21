@@ -2,7 +2,7 @@
 
 适用于 **UFI003（MSM8916 随身 WiFi / OpenStick，dtb: `msm8916-thwc-ufi001c`）** 的 **Debian 13 (trixie) 完整可刷写镜像**。
 
-基于社区 OpenStick-Builder 镜像重新打包，已把 WiFi / Modem 固件、ext4 修复、首次启动自动扩容、hostapd 热点全部内置，刷完即用，无需再手动拷固件或修文件系统。
+基于社区 OpenStick-Builder 镜像重新打包，已把 WiFi / Modem 固件、ext4 修复、内核模块索引修复、首次启动自动扩容、hostapd 热点全部内置，刷完即用，无需再手动拷固件或修文件系统。v6.12.1 已在 UFI003 实机冷启动验证：USB 网卡（192.168.5.1）与热点（Openstick / openstick，192.168.4.1）均自动出现，无失败服务。
 
 > 注意：GitHub 仓库名不允许括号，故仓库名为 `openstick-debian`（即 openstick(随身WIFI)-debian）。
 
@@ -12,7 +12,7 @@
 |---|---|
 | 系统 | Debian 13.8 (trixie) arm64，主机名 `openstick-debian` |
 | 内核 | **`6.12.1-msm8916`**（postmarketOS v26.12 r7 主线内核，extlinux 启动） |
-| 引导 | lk2nd（`aboot.mbn`）+ extlinux（`/boot/extlinux/extlinux.conf`，fdt 指向 `msm8916-thwc-ufi001c.dtb`；boot 分区 ext2，含 5 块板 dtb） |
+| 引导 | lk2nd（`aboot.mbn`）+ extlinux（`/boot/extlinux/extlinux.conf`，fdt 指向 `msm8916-thwc-ufi001c.dtb`；boot 分区 ext2 **1K 块**，含 5 块板 dtb） |
 | 分区 | 沿用设备原 GPT（**不要刷 gpt_both0.bin**），rootfs = `/dev/mmcblk0p14` |
 | 默认账号 | `user` / 密码 `1`（sudo 免密；SSH 与串口控制台，首次登录后请 `passwd` 改掉） |
 | USB 网卡 | `usb0` = `192.168.5.1/24`（NetworkManager 共享，PC 自动获取 `192.168.5.242`），`ssh user@192.168.5.1`；`gt` + `usb-gadget.service` 提供 RNDIS |
@@ -29,7 +29,9 @@
    - `wlan0` 已设为 NetworkManager unmanaged（`/etc/NetworkManager/conf.d/99-unmanage-wlan0.conf`）
    - `/etc/hostapd/hostapd.conf`、`/etc/systemd/network/10-wlan0.network`、`/etc/dnsmasq.d/hotspot.conf`、`dnsmasq-hotspot.service` 均已写入并 enable
    - 改 SSID/密码：`sudo bash /usr/local/sbin/openstick-hotspot.sh 新SSID 新密码`（脚本也在本仓库 `scripts/` 下）
-5. **保留上游 builder 其余配置**：`usb` / `lte` 的 NetworkManager 连接、`dns=dnsmasq`、usb0 的 udev 规则、ModemManager / rmtfs / qrtr-tools / wireguard-tools 等。
+5. **修复内核模块索引（实测关键）**：上游镜像 `/lib/modules/6.12.1-msm8916/` 里 `modules.alias` 是空文件、`modules.dep` 没有任何依赖，kmod 无法按 modalias 自动加载模块——开机后 `qcom_wcnss_pil` / `wcn36xx` / `usb_f_rndis` 等都不会加载，表现为 **没有 USB RNDIS 网卡（`gt` 报 `USBG_ERROR_NOT_FOUND`）、没有 `wlan0`、hostapd 无法启动**，但系统本身其实已经正常引导（根分区也已扩容）。本镜像用设备端 `depmod -a 6.12.1-msm8916` 原生重新生成了全部索引（`.bin` + 文本），并加入 `openstick-depmod.service` 兜底、`/etc/modules-load.d/openstick-wifi.conf` 预加载 `qcom_wcnss_pil` / `wcn36xx`。
+6. **boot 分区重建为 1K 块 ext2**：上游 `boot.img` 为 4K 块 ext2，已按 `v13.8-openstick`（6.6）相同的参数重建为 **1K 块 ext2**（文件内容逐一校验一致），实测可稳定引导 6.12.1 内核。
+7. **保留上游 builder 其余配置**：`usb` / `lte` 的 NetworkManager 连接、`dns=dnsmasq`、usb0 的 udev 规则、ModemManager / rmtfs / qrtr-tools / wireguard-tools 等。
 
 ## 下载
 
@@ -45,7 +47,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `rootfs.bin` | 根文件系统（Android sparse 格式，约 374MB），已含固件与全部改动 |
+| `rootfs.bin` | 根文件系统（Android sparse 格式，约 375MB），已含固件与全部改动 |
 | `boot.bin` | 启动分区（Android sparse 格式） |
 | `aboot.mbn` | lk2nd 引导（必须刷） |
 | `hyp.mbn` / `rpm.mbn` / `sbl1.mbn` / `tz.mbn` | 原厂引导链固件（可刷可不刷） |
@@ -130,7 +132,7 @@ sudo bash /usr/local/sbin/openstick-hotspot.sh MySSID MyPass
 
 | Release | 内核 | Debian | 说明 |
 |---|---|---|---|
-| `v6.12.1-openstick`（最新） | 6.12.1-msm8916 | 13.8 | OpenStick-Builder 上游更新内核到 postmarketOS v26.12 后重编；rootfs 重建并自带 NM 连接（hotspot/usb/lte）与 `gt` USB gadget；同样做了 ext4 修复 + 固件注入 + 自动扩容 + hostapd 热点默认开启 |
+| `v6.12.1-openstick`（最新，r2 修复） | 6.12.1-msm8916 | 13.8 | OpenStick-Builder 上游更新内核到 postmarketOS v26.12 后重编；rootfs 重建并自带 NM 连接（hotspot/usb/lte）与 `gt` USB gadget；同样做了 ext4 修复 + 固件注入 + 自动扩容 + hostapd 热点默认开启；**r2 追加修复上游空 `modules.alias` / 无依赖 `modules.dep` 导致 USB 网卡与 WiFi 不出来的问题（重新 depmod 并内嵌索引），boot.img 重建为 1K 块 ext2；已在 UFI003 实机冷启动验证 USB 网卡 + 热点正常** |
 | `v13.8-openstick` | 6.6.0-msm8916 | 13.8 | 上一版（厂商 13.8 包 + 同样修复），保留可用 |
 
 ## 其他说明
@@ -144,4 +146,4 @@ sudo bash /usr/local/sbin/openstick-hotspot.sh MySSID MyPass
 
 - ZIP 包内附 `sha256sums.txt`，解压后可执行 `sha256sum -c sha256sums.txt` 校验各文件；
 - 单独下载的 sparse 文件见 Release 中的 `sha256sums.txt`；
-- `openstick-debian-13.8-6.12.1-ufi003.zip` 的 SHA-256：`988c1a3e013ef7abeef4b8fd02ec044ec927819ebf40edc9fba520bbb26e69c6`
+- `openstick-debian-13.8-6.12.1-ufi003.zip` 的 SHA-256：`28164dbb0409cb2c81569b89ac9c4d8cf968658c24b0957e6a19f0a09d842c1a`
