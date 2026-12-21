@@ -28,16 +28,29 @@
 
 ## 下载
 
-镜像较大，放在 **Releases** 里：
+镜像较大，放在 **Releases** 里。
+
+### 方式一：下载完整 ZIP 包（推荐，一个包搞定）
+
+| 文件 | 说明 |
+|---|---|
+| **`openstick-debian-13.8-ufi003.zip`**（约 152MB） | 解压即刷的完整包：`rootfs.img`、`boot.img`（标准 raw 镜像）+ `aboot.mbn` / `hyp.mbn` / `rpm.mbn` / `sbl1.mbn` / `tz.mbn` + `flash-edl.sh` + `README.txt` + `sha256sums.txt` |
+
+### 方式二：按需单独下载（内容与 ZIP 内一致）
 
 | 文件 | 说明 |
 |---|---|
 | `rootfs.bin` | 根文件系统（Android sparse 格式，约 381MB），已含固件与全部改动 |
-| `boot.bin` | 启动分区（含 `/extlinux/extlinux.conf`、`/vmlinuz`、`/dtbs`） |
+| `boot.bin` | 启动分区（Android sparse 格式） |
 | `aboot.mbn` | lk2nd 引导（新版，必须刷） |
 | `hyp.mbn` / `rpm.mbn` / `sbl1.mbn` / `tz.mbn` | 原厂引导链固件（与原机一致，可刷可不刷） |
-| `gpt_both0.bin` | 分区表模板，**仅供备份参考，不要刷写** |
+| `gpt_both0.bin` | 分区表模板，**仅供备份参考，不要刷写**（ZIP 包内不含此文件） |
 | `sha256sums.txt` | 校验和 |
+
+> **`.img` 和 `.bin` 有什么区别？** 只是封装不同、内容完全一样：
+> - `.img` = 标准 raw 磁盘镜像（与 Armbian / 树莓派 `.img` 相同），可 `dd`、可 `mount -o loop` 直接挂载检查、可 `simg2img` 与 sparse 互转，**通用性最好**；
+> - `.bin` = Android sparse 稀疏格式（只存非零块，体积小，约 399MB）；
+> - 两者 `edl w` 都直接支持（edl 内置 `QCSparse` 解析），刷写效果完全一致。刷机只认分区名，文件叫 `.img` 还是 `.bin` 无所谓。
 
 ## 刷机步骤（EDL / 9008）
 
@@ -66,19 +79,20 @@ done
 ```
 
 ### 4. 刷入
-把 Release 里的 `aboot.mbn` `boot.bin` `rootfs.bin` 放同一目录，然后（Linux / macOS / WSL）：
+下载 `openstick-debian-13.8-ufi003.zip` 解压，目录内有 `aboot.mbn`、`boot.img`、`rootfs.img`、`flash-edl.sh`，然后（Linux / macOS / WSL）：
 ```bash
-chmod +x scripts/flash-edl.sh
-EDL="python /path/to/edl/edl.py" ./scripts/flash-edl.sh ./images
+chmod +x flash-edl.sh
+EDL="python /path/to/edl/edl.py" ./flash-edl.sh .
 ```
+脚本会自动识别 `rootfs.img` / `rootfs.bin`（以及 `boot.img` / `boot.bin`，`.gz` 也会自动解压）。
 或手动执行：
 ```bash
 python edl.py w aboot  aboot.mbn  --loader=$LDR
-python edl.py w boot   boot.bin   --loader=$LDR
-python edl.py w rootfs rootfs.bin --loader=$LDR
+python edl.py w boot   boot.img   --loader=$LDR
+python edl.py w rootfs rootfs.img --loader=$LDR
 python edl.py reset --loader=$LDR
 ```
-Windows 下把 `python edl.py` 换成对应命令即可，顺序一致：`aboot → boot → rootfs → reset`。
+单独下载 sparse 版则把 `boot.img` / `rootfs.img` 换成 `boot.bin` / `rootfs.bin`。Windows 下把 `python edl.py` 换成对应命令即可，顺序一致：`aboot → boot → rootfs → reset`。
 
 ### 5. 首次启动
 1. 等待约 1 分钟，PC 出现新 USB 网卡（RNDIS），本机 IP 应为 `192.168.5.242`，设备为 `192.168.5.1`。
@@ -105,4 +119,6 @@ sudo bash /usr/local/sbin/openstick-hotspot.sh MySSID MyPass
 
 ## 文件校验
 
-见 Release 中的 `sha256sums.txt`，刷前可执行 `sha256sum -c sha256sums.txt`。
+- ZIP 包内附 `sha256sums.txt`，解压后可执行 `sha256sum -c sha256sums.txt` 校验各文件；
+- 单独下载的 sparse 文件见 Release 中的 `sha256sums.txt`；
+- `openstick-debian-13.8-ufi003.zip` 的 SHA-256：`382781d24a5892f2806f15f8df8845f50cfb1c42740d8387692cfdf934a3db51`
