@@ -2,54 +2,59 @@
 
 适用于 **UFI003（MSM8916 随身 WiFi / OpenStick，dtb: `msm8916-thwc-ufi001c`）** 的 **Debian 13 (trixie) 完整可刷写镜像**。
 
-基于社区 Debian 13.8 镜像重新打包，已把 WiFi / Modem 固件、ext4 修复、首次启动自动扩容全部内置，刷完即用，无需再手动拷固件或修文件系统。
+基于社区 OpenStick-Builder 镜像重新打包，已把 WiFi / Modem 固件、ext4 修复、首次启动自动扩容、hostapd 热点全部内置，刷完即用，无需再手动拷固件或修文件系统。
 
 > 注意：GitHub 仓库名不允许括号，故仓库名为 `openstick-debian`（即 openstick(随身WIFI)-debian）。
 
-## 镜像信息
+## 当前版本：v6.12.1（最新）
 
 | 项目 | 内容 |
 |---|---|
 | 系统 | Debian 13.8 (trixie) arm64，主机名 `openstick-debian` |
-| 内核 | `6.6.0-msm8916`（含 msm8916 主线化补丁，extlinux 启动） |
-| 引导 | lk2nd（`aboot.mbn`）+ extlinux（`/boot/extlinux/extlinux.conf`，fdt 指向 `msm8916-thwc-ufi001c.dtb`） |
+| 内核 | **`6.12.1-msm8916`**（postmarketOS v26.12 r7 主线内核，extlinux 启动） |
+| 引导 | lk2nd（`aboot.mbn`）+ extlinux（`/boot/extlinux/extlinux.conf`，fdt 指向 `msm8916-thwc-ufi001c.dtb`；boot 分区 ext2，含 5 块板 dtb） |
 | 分区 | 沿用设备原 GPT（**不要刷 gpt_both0.bin**），rootfs = `/dev/mmcblk0p14` |
-| 默认账号 | `user` / 密码 `1`（SSH 与串口控制台，首次登录后请 `passwd` 改掉） |
-| USB 网卡 | `usb0` = `192.168.5.1/24`，PC 自动获取 `192.168.5.242`，`ssh user@192.168.5.1` |
-| 固件 | 已内置 `/usr/lib/firmware`（`wcnss.*` WiFi、`modem.*`/`mba.mbn` Modem、`wlan/prima/WCNSS_qcom_wlan_nv.bin` 校准数据、`qcom/venus-1.8` 等，共 76 个文件） |
+| 默认账号 | `user` / 密码 `1`（sudo 免密；SSH 与串口控制台，首次登录后请 `passwd` 改掉） |
+| USB 网卡 | `usb0` = `192.168.5.1/24`（NetworkManager 共享，PC 自动获取 `192.168.5.242`），`ssh user@192.168.5.1`；`gt` + `usb-gadget.service` 提供 RNDIS |
+| WiFi 热点 | **默认开启**：SSID `Openstick` / 密码 `openstick` / 网关 `192.168.4.1/24`（hostapd + systemd-networkd + dnsmasq），`ssh user@192.168.4.1` |
+| 固件 | 已内置 `/usr/lib/firmware`（`wcnss.*` WiFi、`modem.*`/`mba.mbn` Modem、`wlan/prima/WCNSS_qcom_wlan_nv.bin` 校准数据、`qcom/venus-1.8` 等，共 76 个文件，约 47MB） |
 | 根分区 | 镜像 1.5GiB（可用约 1.1G），**首次启动自动 `resize2fs` 扩满 eMMC**（约 3.3G，可用 2.7G） |
 
 ## 相对上游镜像的改动
 
-1. **修复 ext4 损坏**：原镜像 group 0 的 inode bitmap 与校验和不一致，直接刷会导致根分区只能只读挂载（`ext4_validate_inode_bitmap` 报错）。本镜像已用 `e2fsck -fy` 修复，e2fsck 检查全绿，开机即 `rw`。
-2. **内置 WiFi / Modem 固件**：原镜像 `/usr/lib/firmware` 是空的（只有空的 `msm-firmware-loader` 目录），刷完 `wlan0`/`wwan0` 都不出现。现已把原机 Debian 11 备份里的高通固件（47MB，76 个文件）写入 `/usr/lib/firmware`，开机即可识别 WiFi 与 Modem。
+1. **修复 ext4 损坏**：上游镜像 group 0 的 inode bitmap 与校验和不一致（12482 个 inode 被标成空闲），直接刷会导致根分区只能只读挂载（`ext4_validate_inode_bitmap` 报错）。本镜像已用 `e2fsck -fy` 修复，e2fsck 检查全绿，开机即 `rw`。
+2. **内置 WiFi / Modem 固件**：上游镜像 `/usr/lib/firmware` 是空的（只有空的 `msm-firmware-loader` 目录），刷完 `wlan0`/`wwan0` 都不出现。现已把原机 Debian 11 备份里的高通固件（47MB，76 个文件）写入 `/usr/lib/firmware`，开机即可识别 WiFi 与 Modem。
 3. **首次启动自动扩容**：内置 `grow-rootfs.service`（`/etc/systemd/system/grow-rootfs.service`，已 enable），首次启动执行 `resize2fs /dev/mmcblk0p14` 并打标记 `/var/lib/growroot.done`，之后不再重复执行。
-4. **附送热点脚本**：`/usr/local/sbin/openstick-hotspot.sh`（也在本仓库 `scripts/` 下），一键把 `wlan0` 配成 WPA2 热点（SSID `Openstick` / 密码 `openstick` / 网关 `192.168.4.1`）。
+4. **默认开启 WiFi 热点（hostapd 方案）**：上游用 NetworkManager 的 AP 模式（底层 wpa_supplicant 2.10），在 wcn36xx 上会报 `nl80211: key setting validation failed`（WPA2 失败，已知 wpa 2.10 bug），因此改为 `hostapd` + `systemd-networkd` + `dnsmasq`：
+   - `wlan0` 已设为 NetworkManager unmanaged（`/etc/NetworkManager/conf.d/99-unmanage-wlan0.conf`）
+   - `/etc/hostapd/hostapd.conf`、`/etc/systemd/network/10-wlan0.network`、`/etc/dnsmasq.d/hotspot.conf`、`dnsmasq-hotspot.service` 均已写入并 enable
+   - 改 SSID/密码：`sudo bash /usr/local/sbin/openstick-hotspot.sh 新SSID 新密码`（脚本也在本仓库 `scripts/` 下）
+5. **保留上游 builder 其余配置**：`usb` / `lte` 的 NetworkManager 连接、`dns=dnsmasq`、usb0 的 udev 规则、ModemManager / rmtfs / qrtr-tools / wireguard-tools 等。
 
 ## 下载
 
-镜像较大，放在 **Releases** 里。
+镜像较大，放在 **Releases** 里。当前最新为 [`v6.12.1-openstick`](https://github.com/joe12801/openstick-debian/releases/tag/v6.12.1-openstick)（旧版 `v13.8-openstick` 使用 6.6.0 内核，仍保留可下）。
 
 ### 方式一：下载完整 ZIP 包（推荐，一个包搞定）
 
 | 文件 | 说明 |
 |---|---|
-| **`openstick-debian-13.8-ufi003.zip`**（约 152MB） | 解压即刷的完整包：`rootfs.img`、`boot.img`（标准 raw 镜像）+ `aboot.mbn` / `hyp.mbn` / `rpm.mbn` / `sbl1.mbn` / `tz.mbn` + 一键刷写脚本 `flash.py` / `flash-edl.bat`（Windows）/ `flash-edl.sh`（Linux、macOS、WSL）+ `README.txt` + `sha256sums.txt` |
+| **`openstick-debian-13.8-6.12.1-ufi003.zip`**（约 163MB） | 解压即刷的完整包：`rootfs.img`、`boot.img`（标准 raw 镜像）+ `aboot.mbn` / `hyp.mbn` / `rpm.mbn` / `sbl1.mbn` / `tz.mbn` + 一键刷写脚本 `flash.py` / `flash-edl.bat`（Windows）/ `flash-edl.sh`（Linux、macOS、WSL）+ `README.txt` + `sha256sums.txt` |
 
-### 方式二：按需单独下载（内容与 ZIP 内一致）
+### 方式二：按需单独下载（内容与 ZIP 内一致，位于同一 Release）
 
 | 文件 | 说明 |
 |---|---|
-| `rootfs.bin` | 根文件系统（Android sparse 格式，约 381MB），已含固件与全部改动 |
+| `rootfs.bin` | 根文件系统（Android sparse 格式，约 374MB），已含固件与全部改动 |
 | `boot.bin` | 启动分区（Android sparse 格式） |
-| `aboot.mbn` | lk2nd 引导（新版，必须刷） |
-| `hyp.mbn` / `rpm.mbn` / `sbl1.mbn` / `tz.mbn` | 原厂引导链固件（与原机一致，可刷可不刷） |
+| `aboot.mbn` | lk2nd 引导（必须刷） |
+| `hyp.mbn` / `rpm.mbn` / `sbl1.mbn` / `tz.mbn` | 原厂引导链固件（可刷可不刷） |
 | `gpt_both0.bin` | 分区表模板，**仅供备份参考，不要刷写**（ZIP 包内不含此文件） |
 | `sha256sums.txt` | 校验和 |
 
 > **`.img` 和 `.bin` 有什么区别？** 只是封装不同、内容完全一样：
 > - `.img` = 标准 raw 磁盘镜像（与 Armbian / 树莓派 `.img` 相同），可 `dd`、可 `mount -o loop` 直接挂载检查、可 `simg2img` 与 sparse 互转，**通用性最好**；
-> - `.bin` = Android sparse 稀疏格式（只存非零块，体积小，约 399MB）；
+> - `.bin` = Android sparse 稀疏格式（只存非零块，体积小）；
 > - 两者 `edl w` 都直接支持（edl 内置 `QCSparse` 解析），刷写效果完全一致。刷机只认分区名，文件叫 `.img` 还是 `.bin` 无所谓。
 
 ## 刷机步骤（EDL / 9008）
@@ -61,7 +66,7 @@
 - Linux：一般免驱；Windows 需用 [Zadig](https://zadig.akeo.ie/) 把 `05C6:9008` 的驱动换成 **WinUSB**（不要用 `qcusbser`）。
 
 ### 2. 刷机工具
-**推荐 [bkerler/edl](https://github.com/bkerler/edl)**（命令行，Windows / Linux / macOS 通用，本镜像就是用它刷入并验证的）。不需要提前安装：仓库里的 `flash.py` 首次运行会自动克隆 edl、安装 pip 依赖，并自动下载本机 HWID `007050e100000000` 对应的 firehose loader（`Loaders/cyanogen/007050e100000000_4e3eefa63a67eb7a_fhprg_peek.bin`）。
+**推荐 [bkerler/edl](https://github.com/bkerler/edl)**（命令行，Windows / Linux / macOS 通用，本镜像就是用它刷入的）。不需要提前安装：包里的 `flash.py` 首次运行会自动克隆 edl、安装 pip 依赖，并自动下载本机 HWID `007050e100000000` 对应的 firehose loader（`Loaders/cyanogen/007050e100000000_4e3eefa63a67eb7a_fhprg_peek.bin`）。
 
 其他工具说明：
 - `pip install edlclient` 安装后自带 `edl` 命令，等价可用；
@@ -79,7 +84,7 @@ done
 ```
 
 ### 4. 一键刷入（推荐）
-下载 `openstick-debian-13.8-ufi003.zip` 解压，目录内有 `aboot.mbn`、`boot.img`、`rootfs.img`、`flash.py`、`flash-edl.bat`、`flash-edl.sh`、`sha256sums.txt`：
+下载 `openstick-debian-13.8-6.12.1-ufi003.zip` 解压，目录内有 `aboot.mbn`、`boot.img`、`rootfs.img`、`flash.py`、`flash-edl.bat`、`flash-edl.sh`、`sha256sums.txt`：
 
 ```bash
 # Windows：双击 flash-edl.bat，或命令行执行
@@ -105,23 +110,33 @@ python edl.py reset --loader=$LDR
 ### 5. 首次启动
 1. 等待约 1 分钟，PC 出现新 USB 网卡（RNDIS），本机 IP 应为 `192.168.5.242`，设备为 `192.168.5.1`。
 2. `ssh user@192.168.5.1`，密码 `1`。
-3. 检查：`ip -br addr`（应看到 `usb0`、`wlan0`）、`df -h /`（首次启动后自动扩到约 3.3G）。
-4. 修改密码：`passwd`。
+3. 检查：`ip -br addr`（应看到 `usb0`、`wlan0`）、`df -h /`（首次启动后自动扩到约 3.3G）、`systemctl status hostapd dnsmasq-hotspot`。
+4. 手机/电脑搜 `Openstick`（密码 `openstick`）连热点，即可 `ssh user@192.168.4.1`。
+5. 修改密码：`passwd`。
 
-## 开启 WiFi 热点（可选）
+## WiFi 热点
 
+**已默认开启**（hostapd + systemd-networkd + dnsmasq），SSID `Openstick` / 密码 `openstick` / 网关 `192.168.4.1`，DHCP 池 `192.168.4.10~200`。
+
+改 SSID 或密码：
 ```bash
-sudo bash /usr/local/sbin/openstick-hotspot.sh            # 默认 SSID=Openstick 密码=openstick
 sudo bash /usr/local/sbin/openstick-hotspot.sh MySSID MyPass
 ```
-脚本会把 `wlan0` 从 NetworkManager 接管中排除，配置 hostapd（WPA2/CCMP，ch6）、`192.168.4.1/24`、dnsmasq DHCP（`.10~.200`）并启动服务。之后连 `Openstick` 即可 `ssh user@192.168.4.1`。
+脚本会重写 `/etc/hostapd/hostapd.conf` 等配置并重启 hostapd / dnsmasq-hotspot。
 
-> 为什么用 hostapd：wpa_supplicant 2.10 在 wcn36xx 的 AP 模式下会报 `nl80211: key setting validation failed`，无密码 AP 正常但 WPA2 失败；hostapd 2.10-24+deb13u2 正常。
+> 为什么用 hostapd 而不是 NetworkManager 热点：wpa_supplicant 2.10 在 wcn36xx 的 AP 模式下会报 `nl80211: key setting validation failed`（无密码 AP 正常，WPA2/WPA3 均失败，Ubuntu #1972790 / 树莓派内核 #7247 同款问题）；hostapd 2.10-24+deb13u2 正常。上游自带的 `hotspot.nmconnection` 仍保留在 `/etc/NetworkManager/system-connections/`，但 `wlan0` 已设为 NM unmanaged，不会冲突。
+
+## 版本历史
+
+| Release | 内核 | Debian | 说明 |
+|---|---|---|---|
+| `v6.12.1-openstick`（最新） | 6.12.1-msm8916 | 13.8 | OpenStick-Builder 上游更新内核到 postmarketOS v26.12 后重编；rootfs 重建并自带 NM 连接（hotspot/usb/lte）与 `gt` USB gadget；同样做了 ext4 修复 + 固件注入 + 自动扩容 + hostapd 热点默认开启 |
+| `v13.8-openstick` | 6.6.0-msm8916 | 13.8 | 上一版（厂商 13.8 包 + 同样修复），保留可用 |
 
 ## 其他说明
 
 - **时间**：设备无 RTC，断电后时间会回到 1970；联网后 `systemd-timesyncd` 会自动校准。离线使用建议 `apt install fake-hwclock`。
-- **4G**：ModemManager 能识别 Modem/0，但测试机 SIM 卡状态为 `sim-missing`，未配置 LTE 拨号与 NAT；如需 4G 上网请插好 SIM 后自行配置 APN（`mmcli`/`nmcli`）。
+- **4G**：ModemManager 默认启用（`lte.nmconnection` 已预置 `apn=internet`），但未配置拨号与 NAT；不用 4G 可 `sudo systemctl disable --now ModemManager` 省内存。
 - **固件来源**：`/usr/lib/firmware` 下的高通固件来自该设备原厂 Debian 11 分区的备份（二进制 blob，与内核版本无关，无需编译）；版权归高通/原厂所有，本仓库仅用于设备恢复与研究，请勿商用。
 - **刷机风险自负**：务必保留自己的 `modemst1/modemst2/fsg` 等备份；不要刷 `gpt_both0.bin`。
 
@@ -129,4 +144,4 @@ sudo bash /usr/local/sbin/openstick-hotspot.sh MySSID MyPass
 
 - ZIP 包内附 `sha256sums.txt`，解压后可执行 `sha256sum -c sha256sums.txt` 校验各文件；
 - 单独下载的 sparse 文件见 Release 中的 `sha256sums.txt`；
-- `openstick-debian-13.8-ufi003.zip` 的 SHA-256：`c75eba6969d3da4fc3ac59470d80ae794203d80ff36af596b8b119cceb074d51`
+- `openstick-debian-13.8-6.12.1-ufi003.zip` 的 SHA-256：`988c1a3e013ef7abeef4b8fd02ec044ec927819ebf40edc9fba520bbb26e69c6`
