@@ -34,7 +34,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| **`openstick-debian-13.8-ufi003.zip`**（约 152MB） | 解压即刷的完整包：`rootfs.img`、`boot.img`（标准 raw 镜像）+ `aboot.mbn` / `hyp.mbn` / `rpm.mbn` / `sbl1.mbn` / `tz.mbn` + `flash-edl.sh` + `README.txt` + `sha256sums.txt` |
+| **`openstick-debian-13.8-ufi003.zip`**（约 152MB） | 解压即刷的完整包：`rootfs.img`、`boot.img`（标准 raw 镜像）+ `aboot.mbn` / `hyp.mbn` / `rpm.mbn` / `sbl1.mbn` / `tz.mbn` + 一键刷写脚本 `flash.py` / `flash-edl.bat`（Windows）/ `flash-edl.sh`（Linux、macOS、WSL）+ `README.txt` + `sha256sums.txt` |
 
 ### 方式二：按需单独下载（内容与 ZIP 内一致）
 
@@ -60,13 +60,13 @@
 设备断电后按住按键插入 USB（或短接进入 EDL），电脑出现 `Qualcomm HS-USB QDLoader 9008`。
 - Linux：一般免驱；Windows 需用 [Zadig](https://zadig.akeo.ie/) 把 `05C6:9008` 的驱动换成 **WinUSB**（不要用 `qcusbser`）。
 
-### 2. 准备 edl 工具
-```bash
-git clone https://github.com/bkerler/edl
-cd edl && pip install -r requirements.txt
-```
-本机 HWID 为 `007050e100000000`，对应 loader：
-`Loaders/cyanogen/007050e100000000_4e3eefa63a67eb7a_fhprg_peek.bin`
+### 2. 刷机工具
+**推荐 [bkerler/edl](https://github.com/bkerler/edl)**（命令行，Windows / Linux / macOS 通用，本镜像就是用它刷入并验证的）。不需要提前安装：仓库里的 `flash.py` 首次运行会自动克隆 edl、安装 pip 依赖，并自动下载本机 HWID `007050e100000000` 对应的 firehose loader（`Loaders/cyanogen/007050e100000000_4e3eefa63a67eb7a_fhprg_peek.bin`）。
+
+其他工具说明：
+- `pip install edlclient` 安装后自带 `edl` 命令，等价可用；
+- **QFIL** 等高通官方 GUI 也能刷，但需要 rawprogram/patch XML 且容易选错分区，本镜像未提供 XML，**不推荐**；
+- **balenaEtcher / Rufus / dd** 只适合把 `.img` 写到 SD 卡/U 盘整盘，不适用于本设备的 eMMC 分区，别用错。
 
 ### 3. 备份（强烈建议，只需一次）
 ```bash
@@ -78,21 +78,29 @@ for p in boot aboot modemst1 modemst2 fsg fsc cdt devinfo; do
 done
 ```
 
-### 4. 刷入
-下载 `openstick-debian-13.8-ufi003.zip` 解压，目录内有 `aboot.mbn`、`boot.img`、`rootfs.img`、`flash-edl.sh`，然后（Linux / macOS / WSL）：
+### 4. 一键刷入（推荐）
+下载 `openstick-debian-13.8-ufi003.zip` 解压，目录内有 `aboot.mbn`、`boot.img`、`rootfs.img`、`flash.py`、`flash-edl.bat`、`flash-edl.sh`、`sha256sums.txt`：
+
 ```bash
-chmod +x flash-edl.sh
-EDL="python /path/to/edl/edl.py" ./flash-edl.sh .
+# Windows：双击 flash-edl.bat，或命令行执行
+python flash.py
+
+# Linux / macOS / WSL
+chmod +x flash-edl.sh && ./flash-edl.sh .      # 或 python3 flash.py
 ```
-脚本会自动识别 `rootfs.img` / `rootfs.bin`（以及 `boot.img` / `boot.bin`，`.gz` 也会自动解压）。
-或手动执行：
+
+脚本流程：校验 `sha256sums.txt` → 自动准备 edl 与 loader（没有则自动克隆/下载）→ `printgpt` 确认 9008 连接并保存 `gpt_before.txt` → 写 `aboot` → 写 `boot` → 写 `rootfs` → `reset`。
+自动识别 `rootfs.img` / `rootfs.bin`（`.gz` 自动解压）。常用选项：`--dry-run`（只检查不刷）、`-y`（不询问）、`--edl` / `--loader`（手动指定）、`--no-install`（禁止自动安装）。
+
+**手动刷写（不用脚本）**：
 ```bash
+python edl.py printgpt --loader=$LDR
 python edl.py w aboot  aboot.mbn  --loader=$LDR
 python edl.py w boot   boot.img   --loader=$LDR
 python edl.py w rootfs rootfs.img --loader=$LDR
 python edl.py reset --loader=$LDR
 ```
-单独下载 sparse 版则把 `boot.img` / `rootfs.img` 换成 `boot.bin` / `rootfs.bin`。Windows 下把 `python edl.py` 换成对应命令即可，顺序一致：`aboot → boot → rootfs → reset`。
+单独下载 sparse 版则把 `boot.img` / `rootfs.img` 换成 `boot.bin` / `rootfs.bin`。顺序固定：`aboot → boot → rootfs → reset`。
 
 ### 5. 首次启动
 1. 等待约 1 分钟，PC 出现新 USB 网卡（RNDIS），本机 IP 应为 `192.168.5.242`，设备为 `192.168.5.1`。
@@ -121,4 +129,4 @@ sudo bash /usr/local/sbin/openstick-hotspot.sh MySSID MyPass
 
 - ZIP 包内附 `sha256sums.txt`，解压后可执行 `sha256sum -c sha256sums.txt` 校验各文件；
 - 单独下载的 sparse 文件见 Release 中的 `sha256sums.txt`；
-- `openstick-debian-13.8-ufi003.zip` 的 SHA-256：`382781d24a5892f2806f15f8df8845f50cfb1c42740d8387692cfdf934a3db51`
+- `openstick-debian-13.8-ufi003.zip` 的 SHA-256：`c75eba6969d3da4fc3ac59470d80ae794203d80ff36af596b8b119cceb074d51`
